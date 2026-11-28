@@ -63,10 +63,17 @@
     var x = total(), L = D.levels, i = 0; for (var k = 0; k < L.length; k++) if (x >= L[k][0]) i = k;
     return { i: i, name: L[i][1], base: L[i][0], next: L[i + 1] ? L[i + 1][0] : null };
   }
+  var shown = {};
+  function countUp(node, to, suffix, ms) {
+    var from = shown[node.id || 'n'] || 0; shown[node.id || 'n'] = to;
+    if (from === to || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { node.textContent = to + suffix; return; }
+    var t0 = performance.now(); ms = ms || 600; if (to > from) { node.classList.remove('hud-pop'); void node.offsetWidth; node.classList.add('hud-pop'); }
+    (function f(t) { var k = Math.min(1, (t - t0) / ms); node.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))) + suffix; if (k < 1) requestAnimationFrame(f); })(t0);
+  }
   function hud() {
     var lv = level(), x = total();
     $('#hudName').textContent = S.name || '—'; $('#hudLvl').textContent = 'المستوى ' + (lv.i + 1) + ' · ' + lv.name + (S.cls ? ' · ' + S.cls : '');
-    $('#xpTxt').textContent = x + ' نقطة'; $('#xpNext').textContent = lv.next ? 'التالي: ' + lv.next : 'أعلى مستوى 🌟';
+    countUp($('#xpTxt'), x, ' نقطة'); $('#xpNext').textContent = lv.next ? 'التالي: ' + lv.next : 'أعلى مستوى 🌟';
     $('#xpFill').style.width = (lv.next ? Math.round((x - lv.base) / (lv.next - lv.base) * 100) : 100) + '%';
     $('#btnSnd').textContent = S.sound ? '🔊' : '🔇';
   }
@@ -352,32 +359,57 @@
     nextBtn($('.fba', host), 'فهمت، التالي ←', function () { o.done({}); });
   };
 
+  /* ================= الانتقالات ================= */
+  var busy = false, reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function go(fn, icon) {
+    if (reduce) { fn(); return; }
+    if (busy) return; busy = true;
+    var w = $('#wipe'), r = $('#main').getBoundingClientRect();
+    w.style.left = r.left + 'px'; w.style.top = r.top + 'px'; w.style.width = r.width + 'px'; w.style.height = r.height + 'px';
+    w.innerHTML = '<span>' + (icon || '✨') + '</span>'; w.className = 'in'; sfx('pop');
+    setTimeout(function () { try { fn(); } finally { w.className = 'out'; setTimeout(function () { w.className = ''; busy = false; }, 340); } }, 330);
+  }
+  function splash(st) {
+    var v = view(), w = el('div', 'splash');
+    w.innerHTML = '<div class="big">' + st.icon + '</div><div class="n">المحطة ' + st.num + ' من 6</div><h2>' + st.title + '</h2><div class="mi2">🎯 مهمتك: ' + st.blurb + '</div><div><button class="btn gold" id="goSt">هيا نبدأ! ←</button></div>';
+    v.appendChild(w); var started = false;
+    function begin() { if (started) return; started = true; sfx('click'); stepRender(); }
+    $('#goSt', w).onclick = begin; $('#goSt', w).focus(); setTimeout(function () { if (!reduce) begin(); }, 2600);
+  }
+
   /* ================= العروض ================= */
   var cur = null, F = null;
   function view() { var v = $('#view'); v.innerHTML = ''; $('#main').scrollTo({ top: 0 }); return v; }
 
-  function showMap() {
+  function showMap() { go(drawMap, '🗺️'); }
+  function drawMap() {
     cur = null; F = null; var v = view(); setChips([D.firstPage]); goPage(D.firstPage);
     var w = el('div', 'fade');
-    w.innerHTML = '<div class="mapH"><img src="assets/chars/t_stand.webp" alt=""><div><h2>خريطة الرحلة 🗺️</h2><p>مرحبًا ' + esc(S.name) + '! أنجزتِ <b>' + stationsDone() + '</b> من 6 محطات. افتحي أي محطة، والكتاب يرافقك على اليسار. بعد المحطات الست يُفتح <b>تحدّي الرسّامة</b> النهائي.</p></div></div><div class="stations"></div><div class="badges"></div>';
+    w.innerHTML = '<div class="mapH"><img src="assets/chars/t_stand.webp" alt=""><div><h2>خريطة الرحلة 🗺️</h2><p>مرحبًا ' + esc(S.name) + '! أنجزتِ <b>' + stationsDone() + '</b> من 6 محطات. افتحي أي محطة، والكتاب يرافقك على اليسار. بعد المحطات الست يُفتح <b>تحدّي الرسّامة</b> النهائي.</p></div></div><div class="track"></div><div class="stations"></div><div class="badges"></div>';
+    var tr = $('.track', w), nd = stationsDone(), curIdx = Math.min(nd, 6), fu0 = finalUnlocked();
+    tr.insertAdjacentHTML('beforeend', '<div class="fill" style="width:0"></div>');
+    D.stations.forEach(function (s, i) { var d = S.done[s.id], first = !d && D.stations.filter(function (x) { return !S.done[x.id]; })[0] === s; var n = el('button', 'tn' + (d ? ' done' : first ? ' cur' : ''), d ? '✓' : s.icon); n.title = s.title; n.setAttribute('aria-label', 'المحطة ' + s.num + ': ' + s.title); if (first) n.insertAdjacentHTML('afterbegin', '<img class="av" src="assets/chars/s_point.webp" alt="">'); n.onclick = function () { openStation(s.id); }; tr.appendChild(n); });
+    var fn = el('button', 'tn fin' + (fu0 ? (nd === 6 ? ' cur' : '') : ' lock'), '🎮'); fn.title = 'التحدي النهائي'; fn.onclick = function () { if (fu0) startFinal(); else { toast('أنهي المحطات أو تجاوزيها أولًا 🔒'); sfx('bad'); } }; if (nd === 6) fn.insertAdjacentHTML('afterbegin', '<img class="av" src="assets/chars/s_point.webp" alt="">'); tr.appendChild(fn);
+    setTimeout(function () { var f = $('.fill', tr); if (f) f.style.width = 'calc((100% - 40px) * ' + (nd / 6) + ')'; }, 250);
     var g = $('.stations', w);
-    D.stations.forEach(function (s) {
-      var b = el('button', 'stn' + (S.done[s.id] ? ' done' : '')); b.innerHTML = '<span class="num">' + s.num + '</span><span class="ic">' + s.icon + '</span><h3>' + s.title + '</h3><p>' + s.blurb + '</p><div class="tags"><span class="tag">' + s.strategy + '</span><span class="tag pg">ص' + s.pages[0] + (s.pages.length > 1 ? '–' + s.pages[s.pages.length - 1] : '') + '</span></div>';
+    D.stations.forEach(function (s, si) {
+      var b = el('button', 'stn' + (S.done[s.id] ? ' done' : '')); b.style.setProperty('--i', si); b.innerHTML = '<span class="num">' + s.num + '</span><span class="ic">' + s.icon + '</span><h3>' + s.title + '</h3><p>' + s.blurb + '</p><div class="tags"><span class="tag">' + s.strategy + '</span><span class="tag pg">ص' + s.pages[0] + (s.pages.length > 1 ? '–' + s.pages[s.pages.length - 1] : '') + '</span></div>';
       b.onclick = function () { sfx('click'); openStation(s.id); }; g.appendChild(b);
     });
     var fu = finalUnlocked(), fb = el('button', 'stn final' + (fu ? '' : ' locked'));
     fb.innerHTML = '<span class="num">★</span><span class="ic">🎮</span><h3>تحدّي الرسّامة (التقييم النهائي)</h3><p>15 سؤالًا ومهمتان برمجيتان، 3 قلوب ❤️ وسلسلة نقاط 🔥 ومساعدات وشارات.</p>' + (S.final ? '<div class="tags"><span class="tag">أفضل نتيجة: ' + S.final.correct + '/' + D.finalQs.length + '</span></div>' : '') + (fu ? '' : '<div class="lockmsg">🔒 يُفتح بعد إنهاء المحطات الست</div>');
-    fb.onclick = function () { if (!fu) { toast('أنهي المحطات الست أولًا 🔒'); sfx('bad'); return; } sfx('click'); startFinal(); }; g.appendChild(fb);
+    fb.style.setProperty('--i', 6); fb.onclick = function () { if (!fu) { toast('أنهي المحطات الست أولًا 🔒'); sfx('bad'); return; } sfx('click'); startFinal(); }; g.appendChild(fb);
     var bd = $('.badges', w); D.stations.forEach(function (s) { bd.appendChild(el('span', 'badge' + (S.badges[s.id] ? ' on' : ''), s.badge)); }); D.badgesFinal.forEach(function (b) { bd.appendChild(el('span', 'badge' + (S.badges[b.id] ? ' on' : ''), b.t)); });
     w.appendChild(el('div', 'foot', 'إعداد: عالية اليامي — تعليم مكة المكرمة · المحتوى من كتاب الطالب (ص171–182)'));
     v.appendChild(w); hud();
   }
 
   function openStation(id) {
-    var st = D.stations.filter(function (s) { return s.id === id; })[0]; cur = { st: st, i: 0 }; setChips(st.pages); stepRender();
+    var st = D.stations.filter(function (s) { return s.id === id; })[0];
+    go(function () { cur = { st: st, i: 0 }; setChips(st.pages); goPage(st.pages[0]); splash(st); }, st.icon);
   }
   function stepRender() {
-    var st = cur.st, step = st.steps[cur.i], v = view(), w = el('div', 'fade');
+    var st = cur.st, step = st.steps[cur.i], v = view(), w = el('div', 'slide');
     w.innerHTML = '<div class="sthead"><button class="hbtn" id="back">🗺️</button><h2>' + st.icon + ' المحطة ' + st.num + ': ' + st.title + '</h2><span class="tag">' + st.strategy + '</span><button class="btn ghost sm" id="skipStep" title="الانتقال للخطوة التالية بدون حل (بلا نقاط)">⏭ تجاوز الخطوة</button><button class="btn ghost sm" id="skipSt" title="إنهاء المحطة بدون حل">⏩ تجاوز المحطة</button></div><div class="dots">' + st.steps.map(function (_, i) { return '<i class="' + (i < cur.i ? 'on' : i === cur.i ? 'cur' : '') + '"></i>'; }).join('') + '</div><div id="stage"></div>';
     v.appendChild(w); $('#back', w).onclick = showMap;
     $('#skipStep', w).onclick = function () { sfx('click'); cur.i++; if (cur.i >= st.steps.length) { S.done[st.id] = true; save(); toast('تم تجاوز آخر خطوة'); showMap(); } else stepRender(); };
@@ -400,7 +432,7 @@
   function finishStation() {
     var st = cur.st, first = !S.done[st.id]; S.done[st.id] = true; S.badges[st.id] = true; if (first) { S.xp += 20; } save(); hud(); sfx('win'); confetti(150);
     var idx = D.stations.indexOf(st), nxt = D.stations[idx + 1], v = view(), w = el('div', 'fade card say');
-    w.innerHTML = '<img src="assets/chars/s_celebrate.webp" alt="" style="width:130px"><div class="bubble"><h3>🎉 أنهيتِ المحطة ' + st.num + ': ' + st.title + '!</h3><p>حصلتِ على الشارة: <span class="badge on">' + st.badge + '</span>' + (first ? ' و<b>+20 نقطة</b>' : '') + '</p><p><b>ملخص المحور:</b></p><ul>' + st.summary.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul><div class="row"></div></div>';
+    w.innerHTML = '<img src="assets/chars/s_celebrate.webp" alt="" style="width:130px"><div class="bubble"><h3>🎉 أنهيتِ المحطة ' + st.num + ': ' + st.title + '!</h3><p>حصلتِ على الشارة: <span class="badge on stamp">' + st.badge + '</span>' + (first ? ' و<b>+20 نقطة</b>' : '') + '</p><p><b>ملخص المحور:</b></p><ul>' + st.summary.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul><div class="row"></div></div>';
     hlAll(w); var r = $('.row', w);
     if (nxt) { var b = el('button', 'btn gold', 'المحطة التالية: ' + nxt.title + ' ←'); b.onclick = function () { openStation(nxt.id); }; r.appendChild(b); }
     else { var b2 = el('button', 'btn gold', finalUnlocked() ? '🎮 إلى تحدّي الرسّامة' : 'الخريطة'); b2.onclick = function () { finalUnlocked() ? startFinal() : showMap(); }; r.appendChild(b2); }
@@ -409,7 +441,8 @@
   }
 
   /* ================= التحدّي النهائي ================= */
-  function startFinal() {
+  function startFinal() { go(startFinal2, '🎮'); }
+  function startFinal2() {
     F = { i: 0, hearts: 3, streak: 0, best: 0, xp: 0, correct: 0, clean: true, res: [], fifty: 2, skip: 1, book: 3, t0: Date.now(), bossOk: 0 };
     S.attempts++; save(); var v = view(); setChips([D.firstPage, 175, 178, 181]);
     var w = el('div', 'fade card say');
@@ -417,8 +450,8 @@
     var b = el('button', 'btn gold', '🚀 هيا نبدأ!'); b.onclick = function () { sfx('click'); finalQ(); }; $('.row', w).appendChild(b); v.appendChild(w);
   }
   function finalQ() {
-    var q = D.finalQs[F.i], n = D.finalQs.length, v = view(), w = el('div', 'fade');
-    w.innerHTML = '<div class="fh"><span class="pill">السؤال ' + (F.i + 1) + ' / ' + n + '</span><span class="hearts">' + '❤️'.repeat(F.hearts) + '🖤'.repeat(3 - F.hearts) + '</span><span class="streak">🔥 ' + F.streak + '</span><span class="spacer"></span><span class="pill">✨ ' + F.xp + '</span></div><div class="fbar">' + D.finalQs.map(function (_, i) { var r = F.res[i]; return '<i class="' + (r ? (r.correct ? 'ok' : 'no') : i === F.i ? 'cur' : '') + '"></i>'; }).join('') + '</div><div class="pw"></div><div class="card' + (q.boss ? ' boss' : '') + '" id="fq" style="margin-top:10px"></div>';
+    var q = D.finalQs[F.i], n = D.finalQs.length, v = view(), w = el('div', 'slide');
+    w.innerHTML = '<div class="fh"><span class="pill">السؤال ' + (F.i + 1) + ' / ' + n + '</span><span class="hearts">' + [0, 1, 2].map(function (i) { return '<span class="hb' + (i === F.hearts && F.justLost ? ' brk' : '') + '">' + (i < F.hearts ? '❤️' : '🖤') + '</span>'; }).join('') + '</span><span class="streak' + (F.streak >= 3 ? ' hot' : '') + '">🔥 ' + F.streak + '</span><span class="spacer"></span><span class="pill">✨ ' + F.xp + '</span></div><div class="fbar">' + D.finalQs.map(function (_, i) { var r = F.res[i]; return '<i class="' + (r ? (r.correct ? 'ok' : 'no') : i === F.i ? 'cur' : '') + '"></i>'; }).join('') + '</div><div class="pw"></div><div class="card' + (q.boss ? ' boss' : '') + '" id="fq" style="margin-top:10px"></div>';
     v.appendChild(w); goPage(q.page);
     var pw = $('.pw', w), api = null;
     var bF = el('button', '', '🧪 ٥٠/٥٠ (' + F.fifty + ')'), bS = el('button', '', '⏭️ تخطٍّ (' + F.skip + ')'), bB = el('button', '', '📖 افتحي الكتاب (' + F.book + ')');
@@ -432,6 +465,7 @@
       if (res.correct) { F.streak++; F.best = Math.max(F.best, F.streak); F.correct++; gain = q.type === 'lab' ? 40 : 10; if (F.streak >= 3) gain += 5; if (res.hintUsed) gain = Math.max(0, gain - 8); F.xp += gain; if (q.boss) F.bossOk++; sfx('ok'); }
       else if (res.skipped) { F.streak = 0; }
       else { F.streak = 0; F.hearts--; F.clean = false; lost = true; sfx('lose'); }
+      F.justLost = lost;
       F.res[F.i] = { axis: q.axis, correct: !!res.correct, skipped: !!res.skipped }; if (gain) floatXp(gain);
       if (F.hearts <= 0) return gameOver();
       F.i++; if (F.i >= n) finishFinal(); else finalQ();
@@ -454,9 +488,10 @@
     Object.keys(axes).forEach(function (a) { payload.axes[D.axisNames[a]] = axes[a][0] + '/' + axes[a][1]; });
     sfx('win'); confetti(220);
     var v = view(), w = el('div', 'fade card res');
-    w.innerHTML = '<img src="assets/chars/' + (st >= 2 ? 's_celebrate' : 's_amazed') + '.webp" alt="" style="height:150px"><div class="stars">' + [0, 1, 2].map(function (i) { return '<span class="' + (i < st ? '' : 'off') + '">⭐</span>'; }).join('') + '</div><div class="big">' + F.correct + ' / ' + n + '</div><p><b>' + esc(S.name) + '</b> · ' + (st === 3 ? 'رسّامة متقنة! 🎨' : st === 2 ? 'أداء رائع! 👏' : st === 1 ? 'بداية جيدة، راجعي المحاور الحمراء 💪' : 'جرّبي مرة أخرى بعد المراجعة 🌱') + '</p><p>النقاط في هذه الجولة: <b>' + F.xp + '</b> · أفضل سلسلة: <b>' + F.best + '</b> 🔥 · المستوى الآن: <b>' + level().name + '</b></p><div class="mast"></div><div class="badges" style="justify-content:center"></div><div class="codebox rc"></div><div class="row" style="justify-content:center"></div><div class="sendst"></div>';
+    w.innerHTML = '<img src="assets/chars/' + (st >= 2 ? 's_celebrate' : 's_amazed') + '.webp" alt="" style="height:150px"><div class="stars">' + [0, 1, 2].map(function (i) { return '<span class="' + (i < st ? '' : 'off') + '">⭐</span>'; }).join('') + '</div><div class="big"><span id="cnt">0</span> / ' + n + '</div><p><b>' + esc(S.name) + '</b> · ' + (st === 3 ? 'رسّامة متقنة! 🎨' : st === 2 ? 'أداء رائع! 👏' : st === 1 ? 'بداية جيدة، راجعي المحاور الحمراء 💪' : 'جرّبي مرة أخرى بعد المراجعة 🌱') + '</p><p>النقاط في هذه الجولة: <b>' + F.xp + '</b> · أفضل سلسلة: <b>' + F.best + '</b> 🔥 · المستوى الآن: <b>' + level().name + '</b></p><div class="mast"></div><div class="badges" style="justify-content:center"></div><div class="bridge">🚀 الخطوة التالية: جرّبي تدريب 3 في بايثون الحقيقية (IDLE) — ارسمي خطوطًا تتغير ألوانها عند كل ضغطة!</div><div class="codebox rc"></div><div class="row" style="justify-content:center"></div><div class="sendst"></div>';
+    (function () { var c = $('#cnt', w), k = 0, tgt = F.correct; if (reduce || !tgt) { c.textContent = tgt; return; } var iv = setInterval(function () { k++; c.textContent = k; sfx('pop'); if (k >= tgt) clearInterval(iv); }, 110); })();
     var mast = $('.mast', w); Object.keys(axes).forEach(function (a) { var p = Math.round(axes[a][0] / axes[a][1] * 100); mast.appendChild(el('div', '', '<span>' + D.axisNames[a] + '</span><span class="bar"><i class="' + (p < 60 ? 'low' : '') + '" style="width:' + p + '%"></i></span><b>' + axes[a][0] + '/' + axes[a][1] + '</b>')); });
-    var bd = $('.badges', w); D.stations.forEach(function (s) { if (S.badges[s.id]) bd.appendChild(el('span', 'badge on', s.badge)); }); D.badgesFinal.forEach(function (b) { bd.appendChild(el('span', 'badge' + (S.badges[b.id] ? ' on' : ''), b.t)); });
+    var bd = $('.badges', w); D.stations.forEach(function (s) { if (S.badges[s.id]) bd.appendChild(el('span', 'badge on stamp', s.badge)); }); D.badgesFinal.forEach(function (b) { bd.appendChild(el('span', 'badge' + (S.badges[b.id] ? ' on' : ''), b.t)); });
     var code = 'TK-G3 | ' + S.name + ' | ' + S.cls + ' | ' + F.correct + '/' + n + ' | XP ' + total() + ' | ' + new Date().toISOString().slice(0, 10); $('.rc', w).textContent = code;
     var r = $('.row', w);
     var low = Object.keys(axes).filter(function (a) { return axes[a][0] / axes[a][1] < .6; });
@@ -505,6 +540,11 @@
     $('#btnMap').onclick = function () { sfx('click'); showMap(); };
     $('#btnSnd').onclick = function () { S.sound = !S.sound; save(); hud(); if (S.sound) sfx('ok'); };
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('#book').classList.remove('open'); });
+    var fl = el('div'); fl.id = 'floaters'; var shapes = [['○', 60], ['△', 54], ['□', 48], ['{ }', 38], ['( )', 34], ['#FF7F50', 22], ['x,y', 30], ['◇', 56], ['</>', 34], ['▭', 58], ['⬭', 60], ['255', 30]], cols = ['#4F7A62', '#D4A94A', '#FF7F50', '#008080', '#1F2A44'];
+    shapes.forEach(function (sh, i) { var e = el('i', '', sh[0]); e.style.cssText = 'font-size:' + sh[1] + 'px;color:' + cols[i % 5] + ';right:' + (Math.round((i * 37) % 92)) + '%;top:' + (Math.round((i * 53) % 85) + 4) + 'vh;--d:' + (14 + (i * 3) % 12) + 's;--dx:' + ((i % 2 ? 1 : -1) * (30 + i * 6)) + 'px;--dy:' + (-30 - i * 9) + 'px;--r:' + (i * 25 - 120) + 'deg;animation-delay:-' + (i * 2) + 's'; fl.appendChild(e); });
+    $('#main').insertBefore(fl, $('#view')); var wp = el('div'); wp.id = 'wipe'; document.body.appendChild(wp);
+    document.addEventListener('pointerdown', function (e) { var t = e.target.closest && e.target.closest('.btn,.opt,.mi,.chip'); if (!t || reduce) return; var r = t.getBoundingClientRect(), d = Math.max(r.width, r.height), sp = el('span', 'rip'); sp.style.cssText = 'width:' + d + 'px;height:' + d + 'px;left:' + (e.clientX - r.left - d / 2) + 'px;top:' + (e.clientY - r.top - d / 2) + 'px'; t.appendChild(sp); setTimeout(function () { sp.remove(); }, 600); });
+    document.addEventListener('keydown', function (e) { if (/^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { var o = $$('#view .opt')[+e.key - 1]; if (o && !o.disabled) o.click(); } });
     var nm = $('#inName'), cl = $('#inCls'), note = $('#resumeNote');
     if (S.name) { nm.value = S.name; cl.value = S.cls || 'ثالث/1'; note.hidden = false; note.textContent = '👋 مرحبًا بعودتك يا ' + S.name + '! تقدّمك محفوظ على هذا الجهاز (' + stationsDone() + ' من 6 محطات).'; }
     $('#startForm').onsubmit = function (e) {
