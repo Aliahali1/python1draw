@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>رحلة الرسّامة — بناء الواجهات الرسومية بلغة البايثون</title>
+<meta name="description" content="تجربة تفاعلية لدرس بناء الواجهات الرسومية بلغة البايثون (tkinter) للصف الثالث المتوسط">
+<link rel="preload" href="assets/fonts/IBMPlexSansArabic-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============ شاشة المقدمة: فيديو التعريف + الدخول ============ -->
+<div id="intro">
+  <div class="brand">المهارات الرقمية · الصف الثالث المتوسط</div>
+  <h1>🎨 رحلة الرسّامة</h1>
+  <p class="sub">بناء الواجهات الرسومية بلغة البايثون باستخدام النموذج البرمجي tkinter — شاهدي الفيديو التعريفي ثم ابدئي الرحلة.</p>
+  <div class="vidwrap">
+    <video id="introVid" controls playsinline preload="metadata" poster="assets/intro-poster.jpg" src="assets/intro.mp4">
+      المتصفح لا يدعم تشغيل الفيديو.
+    </video>
+  </div>
+  <form class="startcard" id="startForm" autocomplete="off">
+    <div><label for="inName">اسم الطالبة (أو الرمز الذي تحدده المعلمة)</label><input id="inName" maxlength="40" placeholder="اكتبي اسمك هنا" required></div>
+    <div><label for="inCls">الفصل</label>
+      <select id="inCls"><option value="ثالث/1">ثالث / 1</option><option value="ثالث/2">ثالث / 2</option><option value="ثالث/3">ثالث / 3</option><option value="ثالث/4">ثالث / 4</option><option value="ثالث/5">ثالث / 5</option><option value="ثالث/6">ثالث / 6</option></select></div>
+    <button class="btn gold" type="submit">🚀 ابدئي الرحلة</button>
+    <div class="resume" id="resumeNote" hidden></div>
+  </form>
+  <div class="credit">إعداد: عالية اليامي — تعليم مكة المكرمة · المحتوى مأخوذ من كتاب الطالب، الدرس الثالث (ص171–182)</div>
+</div>
+
+<!-- ============ التجربة: الكتاب على اليسار ============ -->
+<div id="app" hidden>
+  <aside id="book" aria-label="كتاب الطالبة">
+    <div class="btabs">
+      <button class="btab on" data-tab="book">📖 الكتاب</button>
+      <button class="btab" data-tab="sum">📝 ملخص الدرس</button>
+    </div>
+    <div id="bookPane" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="bbar">
+        <button id="bNext" title="الصفحة التالية">→ التالية</button>
+        <div class="pg" id="bPg">ص 171</div>
+        <button id="bPrev" title="الصفحة السابقة">السابقة ←</button>
+        <button id="bZoom" title="تكبير/تصغير">🔍</button>
+        <button id="bClose" class="closeBook" title="إغلاق" style="display:none">✕</button>
+      </div>
+      <div class="chips" id="bChips"></div>
+      <div class="pagewrap" id="bWrap"><img id="bImg" alt="صفحة من الكتاب" src="assets/book/p171.webp"></div>
+      <div class="bnote">الكتاب: الدرس الثالث «بناء الواجهات الرسومية بلغة البايثون» — Binary Logic SA</div>
+    </div>
+    <div class="sumwrap" id="sumPane" hidden></div>
+  </aside>
+
+  <section id="main">
+    <header id="hud">
+      <button class="hbtn" id="btnBook" title="الكتاب">📖</button>
+      <img id="hudAv" src="assets/chars/s_stand.webp" alt="">
+      <div class="who"><span id="hudName">—</span><small id="hudLvl">مبتدئة</small></div>
+      <div class="xpbox"><div class="xplabel"><span id="xpTxt">0 نقطة</span><span id="xpNext"></span></div><div class="xpbar"><i id="xpFill"></i></div></div>
+      <button class="hbtn" id="btnMap" title="الخريطة">🗺️</button>
+      <button class="hbtn" id="btnSnd" title="الصوت">🔊</button>
+    </header>
+    <div id="view"></div>
+  </section>
+</div>
+
+<canvas id="fx"></canvas>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
